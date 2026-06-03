@@ -1,0 +1,18 @@
+# Secrets
+.env
+.env.local
+
+# RAG index cache
+.rag_index/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+
+# IDE
+.vscode/
+.idea/
