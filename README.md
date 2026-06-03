@@ -1,13 +1,3 @@
----
-title: RAG PDF Chatbot
-emoji: "\U0001F4DA"
-colorFrom: blue
-colorTo: indigo
-sdk: docker
-app_port: 7860
-pinned: false
----
-
 # RBI Grade B RAG Chatbot
 
 An asynchronous Retrieval-Augmented Generation (RAG) chatbot built on top of
