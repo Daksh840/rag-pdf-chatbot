@@ -29,6 +29,7 @@ TEMPLATES = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 
 GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
 DEFAULT_TOP_K = int(os.getenv("TOP_K", "5"))
+TEMPERATURE = float(os.getenv("TEMPERATURE", "0.3"))
 
 SYSTEM_PROMPT = (
     "You are a tutor for the RBI Grade B exam, answering questions from "
@@ -211,7 +212,7 @@ async def chat(payload: ChatRequest):
             stream = await client.chat.completions.create(
                 model=GROQ_MODEL,
                 messages=messages,
-                temperature=0.3,
+                temperature=TEMPERATURE,
                 max_tokens=2048,
                 stream=True,
             )

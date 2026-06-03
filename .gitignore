@@ -2,8 +2,11 @@
 .env
 .env.local
 
-# RAG index cache
+# RAG index cache (regenerated on first run)
 .rag_index/
+
+# Source PDFs (bring your own; not redistributed)
+*.pdf
 
 # Python
 __pycache__/
@@ -12,7 +15,10 @@ __pycache__/
 .venv/
 venv/
 *.egg-info/
+.pytest_cache/
 
-# IDE
+# IDE / OS
 .vscode/
 .idea/
+.DS_Store
+Thumbs.db
