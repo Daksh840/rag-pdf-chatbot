@@ -328,3 +328,58 @@ Set `PORT=5001` (or any free port) in `.env` and restart.
   history are sent to Groq. The full PDF is never uploaded.
 - Groq's free tier is sufficient for normal study use (30 requests per
   minute, 14,400 per day). No payment information is required.
+
+
+## From prototype to production
+
+The current build is fine for one user and one PDF. Turning it into something
+a team or a company could rely on would mean changing several pieces. These
+are the main ones, roughly in the order I would tackle them.
+
+**Auth and tenant isolation.** Right now anyone on the network can hit the
+server. A real deployment needs login (OAuth or similar), per-user roles, and
+a way to keep one organization's documents separated from another's. The
+usual pattern is a `tenant_id` on every record and strict filtering on every
+query.
+
+**A real vector store.** Holding the embedding tensor in memory works only at
+small scale. Past a few thousand documents you want a dedicated vector
+database like Qdrant, pgvector, or Weaviate. They handle millions of vectors,
+filter by metadata at query time, and let several app servers share one
+index.
+
+**Better retrieval.** Plain top-K cosine search misses a lot. Two cheap
+upgrades give big quality gains: combine vector search with keyword search
+(hybrid), and re-rank the top 50 candidates with a cross-encoder before
+sending the best 5 to the LLM. Most production RAG systems do both.
+
+**Ingestion as its own service.** The app picks up one PDF on startup. A real
+system needs file uploads, multiple formats, table extraction,
+deduplication, version tracking, and a way to delete a document and its
+embeddings on request. That work belongs in a background worker, not in the
+request path.
+
+**LLM operations.** One provider is a single point of failure. Production
+setups route through a gateway like LiteLLM with a fallback model, log every
+call for cost tracking, and cache common queries semantically so the same
+question is not paid for twice.
+
+**Observability.** Metrics, structured logs, traces. RAG-specific signals
+worth tracking: retrieval latency, hit rate against a fixed eval set, the
+"I don't know" rate, and token usage per user. Langfuse or Phoenix plus
+OpenTelemetry covers this.
+
+**Security and evaluation.** Treat retrieved text as untrusted input. PDFs
+can contain prompt injections. Strip PII before embedding. Rate-limit per
+user and cap token budgets. And keep an eval set of 50 to 100 real
+question-answer pairs that gate every prompt or model change. Without it you
+cannot tell if a change helped or hurt.
+
+**Deployment basics.** Dockerfile, CI on every PR, separate staging and
+production environments, secrets in a real vault rather than `.env`, health
+and readiness endpoints, rolling deploys. Boring work, but most production
+outages come from getting these wrong rather than from the AI parts.
+
+The pattern across all of this is the same. Every assumption a one-user demo
+gets to make falls apart at scale. Most of the work is finding those
+assumptions and replacing them one at a time.
