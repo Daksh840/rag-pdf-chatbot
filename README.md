@@ -12,6 +12,37 @@ a GPU. All embedding work happens on the CPU, and the LLM is called over the
 network through the Groq free tier.
 
 
+## Screenshots
+
+### Empty state
+
+![Empty chat interface on first load](screenshots/empty-state.png)
+
+When the page first loads, the chat area shows a short prompt with an example
+question, and the right sidebar reads "No query yet." The status bar at the
+top right confirms the index has loaded (91 chunks, llama-3.3-70b-versatile).
+
+### Chat with citations
+
+![Streaming chat answer with inline citations](screenshots/chat-with-citations.png)
+
+After asking a question, the answer streams in word by word. Inline markers
+like `[1]`, `[2]`, `[5]` link each claim back to the source chunk that
+grounded it. Follow-up questions reuse the conversation history, so you can
+ask broader questions like "What's all the attributes of RBI and what does it
+control?" after a simple opener.
+
+### Sources panel
+
+![Sources sidebar showing retrieved chunks with page numbers and scores](screenshots/sources-detail.png)
+
+The sidebar lists the retrieved chunks for the most recent question. Each
+card shows the citation number, page number, similarity score (cosine, as a
+percentage), and the start of the matching text. The score and page let you
+verify the model is grounding its answer in real content from the PDF rather
+than guessing.
+
+
 ## Features
 
 - Local CPU-only embedding pipeline using `sentence-transformers`
@@ -320,55 +351,60 @@ Set `PORT=5001` (or any free port) in `.env` and restart.
   minute, 14,400 per day). No payment information is required.
 
 
-## From prototype to production
+## How do we make it Enterprise ready
 
 The current build is fine for one user and one PDF. Turning it into something
 a team or a company could rely on would mean changing several pieces. These
 are the main ones, roughly in the order I would tackle them.
 
-**Auth and tenant isolation.** Right now anyone on the network can hit the
-server. A real deployment needs login (OAuth or similar), per-user roles, and
-a way to keep one organization's documents separated from another's. The
-usual pattern is a `tenant_id` on every record and strict filtering on every
-query.
+- **Auth and tenant isolation**
+  - Add login through OAuth or OIDC
+  - Per-user roles for read versus edit access
+  - Strict `tenant_id` filtering on every database query
+  - Keep one organization's documents fully separated from another's
 
-**A real vector store.** Holding the embedding tensor in memory works only at
-small scale. Past a few thousand documents you want a dedicated vector
-database like Qdrant, pgvector, or Weaviate. They handle millions of vectors,
-filter by metadata at query time, and let several app servers share one
-index.
+- **A real vector store**
+  - Move off the in-memory PyTorch tensor
+  - Use a dedicated vector database such as Qdrant, pgvector, or Weaviate
+  - Handles millions of vectors with metadata filtering at query time
+  - Lets several app servers share one index
 
-**Better retrieval.** Plain top-K cosine search misses a lot. Two cheap
-upgrades give big quality gains: combine vector search with keyword search
-(hybrid), and re-rank the top 50 candidates with a cross-encoder before
-sending the best 5 to the LLM. Most production RAG systems do both.
+- **Better retrieval**
+  - Combine vector search with keyword (BM25) search, called hybrid retrieval
+  - Re-rank the top 50 candidates with a cross-encoder before sending the best 5 to the LLM
+  - Both upgrades give large quality gains for low cost
+  - Most production RAG systems use both
 
-**Ingestion as its own service.** The app picks up one PDF on startup. A real
-system needs file uploads, multiple formats, table extraction,
-deduplication, version tracking, and a way to delete a document and its
-embeddings on request. That work belongs in a background worker, not in the
-request path.
+- **Ingestion as its own service**
+  - Move document processing into a background worker, not in the request path
+  - Support multiple formats (PDF, DOCX, PPTX, HTML)
+  - Add table extraction, deduplication, and version tracking
+  - Allow document deletion with full embedding cleanup for GDPR requests
 
-**LLM operations.** One provider is a single point of failure. Production
-setups route through a gateway like LiteLLM with a fallback model, log every
-call for cost tracking, and cache common queries semantically so the same
-question is not paid for twice.
+- **LLM operations**
+  - Route through a gateway such as LiteLLM
+  - Configure a fallback model for when the primary provider fails
+  - Log every call for cost and latency tracking
+  - Cache common queries semantically so the same question is not paid for twice
 
-**Observability.** Metrics, structured logs, traces. RAG-specific signals
-worth tracking: retrieval latency, hit rate against a fixed eval set, the
-"I don't know" rate, and token usage per user. Langfuse or Phoenix plus
-OpenTelemetry covers this.
+- **Observability**
+  - Metrics, structured logs, and distributed traces
+  - RAG-specific signals: retrieval latency, hit rate against an eval set, "I don't know" rate, token usage per user
+  - Common stack: Langfuse or Phoenix plus OpenTelemetry and Grafana
 
-**Security and evaluation.** Treat retrieved text as untrusted input. PDFs
-can contain prompt injections. Strip PII before embedding. Rate-limit per
-user and cap token budgets. And keep an eval set of 50 to 100 real
-question-answer pairs that gate every prompt or model change. Without it you
-cannot tell if a change helped or hurt.
+- **Security and evaluation**
+  - Treat retrieved text as untrusted input. PDFs can contain prompt injections.
+  - Strip PII before embedding using tools like Microsoft Presidio
+  - Rate-limit per user and cap token budgets to prevent runaway costs
+  - Maintain an eval set of 50 to 100 real question-and-answer pairs to gate every prompt or model change
 
-**Deployment basics.** Dockerfile, CI on every PR, separate staging and
-production environments, secrets in a real vault rather than `.env`, health
-and readiness endpoints, rolling deploys. Boring work, but most production
-outages come from getting these wrong rather than from the AI parts.
+- **Deployment basics**
+  - Dockerfile and CI on every pull request
+  - Separate staging and production environments
+  - Secrets in a real vault (AWS Secrets Manager, Vault) rather than `.env`
+  - Health and readiness endpoints
+  - Rolling deploys with proper request draining
+  - Most production outages come from these basics, not from the AI parts
 
 The pattern across all of this is the same. Every assumption a one-user demo
 gets to make falls apart at scale. Most of the work is finding those
